@@ -5,7 +5,11 @@ import kotlin.math.*
 
 object SkinImageAnalyzer {
     private val regions = FaceRegions()
-    fun analyzeFace(face: Bitmap, faceAreaRatio: Double): SkinReport {
+    fun analyzeFace(
+        face: Bitmap,
+        faceAreaRatio: Double,
+        skinMask: Array<BooleanArray>? = null
+    ): SkinReport {
         val work = ImageUtils.resizeMax(face, 720)
         val quality = analyzeQuality(work, faceAreaRatio)
         if (quality.blurValue < 35.0) {

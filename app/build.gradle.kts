@@ -20,6 +20,34 @@ android {
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+
+    buildTypes {
+        debug {
+            isMinifyEnabled = false
+        }
+
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    applicationVariants.all {
+        val variant = this
+
+        outputs.all {
+            val output = this as com.android.build.gradle.internal.api.ApkVariantOutputImpl
+
+            val appName = "肤质分析"
+            val versionName = variant.versionName
+            val buildType = variant.buildType.name
+
+            output.outputFileName = "${appName}_V${versionName}_${buildType}.apk"
+        }
+    }
 }
 
 dependencies {

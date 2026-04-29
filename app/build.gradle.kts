@@ -13,6 +13,9 @@ android {
         versionCode = 1
         versionName = "1.0"
     }
+    aaptOptions {
+        noCompress += "tflite"
+    }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -33,4 +36,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     implementation("com.google.mediapipe:tasks-vision:0.10.26")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.25.1")
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
 }

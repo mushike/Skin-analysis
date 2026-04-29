@@ -9,7 +9,8 @@ object SkinImageAnalyzer {
     fun analyzeFace(
         face: Bitmap,
         faceAreaRatio: Double,
-        skinMask: Array<BooleanArray>? = null
+        skinMask: Array<BooleanArray>? = null,
+        acneResult: AcneDetectionResult? = null
     ): SkinReport {
         val work = ImageUtils.resizeMax(face, 720)
 
@@ -45,7 +46,15 @@ object SkinImageAnalyzer {
             )
         }
 
-        val acne = analyzeAcne(work, workMask)
+        val workAcneResult = acneResult?.let {
+            AcneDetectionResult(
+                boxes = it.boxes,
+                mask = resizeMaskNearest(it.mask, work.width, work.height),
+                metric = it.metric
+            )
+        }
+
+        val acne = workAcneResult?.metric ?: analyzeAcne(work, workMask)
         val spots = analyzeSpots(work, workMask)
         val redness = analyzeRedness(work, workMask)
         val darkCircle = analyzeDarkCircle(work, workMask)
@@ -77,7 +86,11 @@ object SkinImageAnalyzer {
             wrinkle = wrinkle,
             suggestions = buildSuggestions(acne, spots, redness, darkCircle, oil, texture, wrinkle),
             faceBitmap = work,
-            overlayBitmap = makeOverlay(work, workMask)
+            overlayBitmap = makeOverlay(
+                bmp = work,
+                skinMask = workMask,
+                acneMask = workAcneResult?.mask
+            )
         )
     }
 
@@ -688,7 +701,11 @@ object SkinImageAnalyzer {
     // 可视化叠加图
     // ============================================================
 
-    private fun makeOverlay(bmp: Bitmap, skinMask: Array<BooleanArray>?): Bitmap {
+    private fun makeOverlay(
+        bmp: Bitmap,
+        skinMask: Array<BooleanArray>?,
+        acneMask: Array<BooleanArray>? = null
+    ): Bitmap {
         val w = bmp.width
         val h = bmp.height
         val out = bmp.copy(Bitmap.Config.ARGB_8888, true)
@@ -759,7 +776,13 @@ object SkinImageAnalyzer {
 
                 val isSpot = lab[0] < spotThreshold
                 val isRedness = lab[1] > rednessThreshold
-                val isAcne = lab[1] > acneThreshold && hsv[1] > 0.25f
+                val isAcne = if (acneMask != null) {
+                    y in acneMask.indices &&
+                            x in acneMask[y].indices &&
+                            acneMask[y][x]
+                } else {
+                    lab[1] > acneThreshold && hsv[1] > 0.25f
+                }
                 val isOil = regions.isTZone(x, y, w, h) &&
                         hsv[2] > oilThreshold &&
                         hsv[1] < 0.28f

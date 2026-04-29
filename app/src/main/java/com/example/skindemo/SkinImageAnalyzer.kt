@@ -71,7 +71,7 @@ object SkinImageAnalyzer {
         for(y in 0 until h) for(x in 0 until w) if(regions.isTZone(x,y,w,h)){ val c=bmp.getPixel(x,y); vs.add(ImageUtils.rgbToHsv(Color.red(c),Color.green(c),Color.blue(c))[2].toDouble()) }
         val mean=ImageUtils.mean(vs); val std=ImageUtils.std(vs,mean); val thr=min(1.0,mean+std*0.8); var shine=0; var total=0
         for(y in 0 until h) for(x in 0 until w) if(regions.isTZone(x,y,w,h)){ total++; val c=bmp.getPixel(x,y); val hsv=ImageUtils.rgbToHsv(Color.red(c),Color.green(c),Color.blue(c)); if(hsv[2]>thr && hsv[1]<0.38f) shine++ }
-        val ratio=shine.toDouble()/max(total,1); val level=ImageUtils.levelByRatio(ratio,0.035,0.9,0.18)
+        val ratio=shine.toDouble()/max(total,1); val level=ImageUtils.levelByRatio(ratio,0.035,0.09,0.18)
         return SkinMetric(level, ImageUtils.metricScore(level), "高光占比 ${pct(ratio)}", "基于 T 区高亮低饱和区域估计油光")
     }
     private fun analyzeTexture(bmp: Bitmap): SkinMetric {

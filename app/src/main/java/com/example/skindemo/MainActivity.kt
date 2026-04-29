@@ -203,7 +203,7 @@ fun SkinDemoScreen(analyzer: OfflineSkinAnalyzer) {
                         shape = RoundedCornerShape(18.dp)
                     ) {
                         Text(
-                            text = "拍照分析",
+                            text = "拍照体验",
                             fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFF6E56CF)
@@ -212,6 +212,23 @@ fun SkinDemoScreen(analyzer: OfflineSkinAnalyzer) {
                 }
             }
         }
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            text = "提示：拍照模式为缩略图，可能影响肤色和色斑判断，建议使用高清照片。",
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = Color(0xFFB45309),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .padding(top = 10.dp)
+                .fillMaxWidth()
+                .background(
+                    color = Color(0xFFFFF7ED),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        )
 
         Spacer(Modifier.height(16.dp))
 

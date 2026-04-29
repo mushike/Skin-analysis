@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">离线肤质分析</string>
+    <string name="app_author">开发者：Mushike</string>
+    <string name="app_description">离线人脸肤质分析应用</string>
+    <string name="app_version">版本：1.0.0</string>
+</resources>

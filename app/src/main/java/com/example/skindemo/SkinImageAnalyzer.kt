@@ -155,6 +155,34 @@ object SkinImageAnalyzer {
         if (x !in mask[y].indices) return false
         return mask[y][x]
     }
+    private fun isStableSkinPixel(
+        mask: Array<BooleanArray>,
+        x: Int,
+        y: Int,
+        radius: Int = 4,
+        minRatio: Double = 0.72
+    ): Boolean {
+        if (y !in mask.indices || x !in mask[y].indices || !mask[y][x]) return false
+
+        var total = 0
+        var count = 0
+
+        val y1 = max(0, y - radius)
+        val y2 = min(mask.size - 1, y + radius)
+
+        for (yy in y1..y2) {
+            val row = mask[yy]
+            val x1 = max(0, x - radius)
+            val x2 = min(row.size - 1, x + radius)
+
+            for (xx in x1..x2) {
+                total++
+                if (row[xx]) count++
+            }
+        }
+
+        return count.toDouble() / max(total, 1) >= minRatio
+    }
 
     /**
      * 核心：
@@ -170,7 +198,8 @@ object SkinImageAnalyzer {
         skinMask: Array<BooleanArray>?
     ): Boolean {
         if (skinMask != null) {
-            if (!isMaskTrue(skinMask, x, y)) return false
+            if (!isStableSkinPixel(skinMask, x, y)) return false
+//            if (!isMaskTrue(skinMask, x, y)) return false
 
             // 保底排除。BiSeNet 正常情况下已经排除，但保留更稳。
             if (isMouthArea(x, y, w, h)) return false
@@ -299,7 +328,10 @@ object SkinImageAnalyzer {
                 if (isValidSkinPixel(x, y, w, h, skinMask)) {
                     total++
                     val c = bmp.getPixel(x, y)
-                    if (ImageUtils.rgbToLab(Color.red(c), Color.green(c), Color.blue(c))[0] < thr) {
+                    val lab = ImageUtils.rgbToLab(Color.red(c), Color.green(c), Color.blue(c))
+                    val hsv = ImageUtils.rgbToHsv(Color.red(c), Color.green(c), Color.blue(c))
+
+                    if (lab[0] < thr && hsv[1] < 0.55f) {
                         cnt++
                     }
                 }
@@ -347,7 +379,10 @@ object SkinImageAnalyzer {
                 if (isValidSkinPixel(x, y, w, h, skinMask)) {
                     total++
                     val c = bmp.getPixel(x, y)
-                    if (ImageUtils.rgbToLab(Color.red(c), Color.green(c), Color.blue(c))[1] > thr) {
+                    val lab = ImageUtils.rgbToLab(Color.red(c), Color.green(c), Color.blue(c))
+                    val hsv = ImageUtils.rgbToHsv(Color.red(c), Color.green(c), Color.blue(c))
+
+                    if (lab[1] > thr && hsv[1] > 0.14f) {
                         cnt++
                     }
                 }
@@ -376,7 +411,10 @@ object SkinImageAnalyzer {
                 val c = bmp.getPixel(x, y)
                 val l = ImageUtils.rgbToLab(Color.red(c), Color.green(c), Color.blue(c))[0]
 
-                if (regions.isUnderEye(x, y, w, h) && !isMouthArea(x, y, w, h)) {
+                if (
+                    regions.isUnderEye(x, y, w, h) &&
+                    isValidSkinPixel(x, y, w, h, skinMask)
+                ) {
                     under.add(l)
                 }
 
@@ -635,13 +673,21 @@ object SkinImageAnalyzer {
             }
         }
 
-        de(a, 5, 13, 24)
-        de(s, 5, 12, 20)
-        de(r, 4, 10, 15)
-        de(d, 3, 7, 10)
-        de(o, 2, 5, 8)
-        de(t, 4, 9, 14)
-        de(w, 3, 7, 10)
+//        de(a, 5, 10, 20)   // 痘痘/红斑
+//        de(s, 5, 10, 20)   // 色斑/色沉
+//        de(t, 5, 10, 20)   // 毛孔/纹理
+//        de(r, 5, 10, 20)    // 泛红
+//        de(w, 5, 10, 20)    // 细纹
+//        de(d, 5, 10, 20)    // 黑眼圈
+//        de(o, 5, 10, 20)     // 油光
+
+        de(a, 6, 14, 26)   // 痘痘/红斑
+        de(s, 5, 12, 23)   // 色斑/色沉
+        de(t, 4, 10, 20)   // 毛孔/纹理
+        de(r, 3, 9, 17)    // 泛红
+        de(w, 3, 7, 14)    // 细纹
+        de(d, 2, 6, 11)    // 黑眼圈
+        de(o, 1, 4, 8)     // 油光
 
         if (q.warnings.any { it != "图片质量基本可用" }) {
             score -= min(8, q.warnings.size * 3)
@@ -740,11 +786,11 @@ object SkinImageAnalyzer {
         val medianL = ImageUtils.median(lValues.toMutableList())
         val meanL = ImageUtils.mean(lValues)
         val stdL = ImageUtils.std(lValues, meanL)
-        val spotThreshold = medianL - max(7.0, stdL * 0.75)
+        val spotThreshold = medianL - max(12.0, stdL * 1.15)
 
         val meanA = ImageUtils.mean(aValues)
         val stdA = ImageUtils.std(aValues, meanA)
-        val rednessThreshold = meanA + stdA * 1.00
+        val rednessThreshold = meanA + stdA * 1.35
         val acneThreshold = meanA + stdA * 1.45
 
         val meanV = ImageUtils.mean(tZoneV)
@@ -774,8 +820,8 @@ object SkinImageAnalyzer {
                 val lab = ImageUtils.rgbToLab(r, g, b)
                 val hsv = ImageUtils.rgbToHsv(r, g, b)
 
-                val isSpot = lab[0] < spotThreshold
-                val isRedness = lab[1] > rednessThreshold
+                val isSpot = lab[0] < spotThreshold && hsv[1] < 0.55f
+                val isRedness = lab[1] > rednessThreshold && hsv[1] > 0.14f
                 val isAcne = if (acneMask != null) {
                     y in acneMask.indices &&
                             x in acneMask[y].indices &&

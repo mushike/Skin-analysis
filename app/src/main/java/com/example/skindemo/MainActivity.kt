@@ -155,7 +155,7 @@ fun SkinDemoScreen(analyzer: OfflineSkinAnalyzer) {
                 Spacer(Modifier.height(4.dp))
 
                 Text(
-                    text = "版本：1.0.0",
+                    text = "版本：1.1.1",
                     fontSize = 15.sp,
                     color = Color(0xFF888888)
                 )

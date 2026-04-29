@@ -10,8 +10,49 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+/**
+ * 皮肤分割后端选择。
+ *
+ * MEDIAPIPE:
+ *   使用 MediaPipe Image Segmenter。
+ *   需要：
+ *     app/src/main/assets/selfie_multiclass_256x256.tflite
+ *     MediaPipeSkinSegmenter.kt
+ *     implementation("com.google.mediapipe:tasks-vision:0.10.14")
+ *     minSdk >= 24
+ *
+ * BISENET_ONNX:
+ *   使用 BiSeNet Face Parsing ONNX。
+ *   需要：
+ *     app/src/main/assets/bisenet_face_parsing.onnx
+ *     BiseNetFaceParserOnnx.kt
+ *     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.25.1")
+ *
+ * NONE:
+ *   不使用模型分割，SkinImageAnalyzer 会回退到规则区域。
+ */
+enum class SkinSegmentBackend {
+    MEDIAPIPE,
+    BISENET_ONNX,
+    NONE
+}
+
 class OfflineSkinAnalyzer(
-    private val context: Context
+    private val context: Context,
+
+    /*
+     * 在这里切换分割方式：
+     *
+     * 使用 MediaPipe：
+     *   SkinSegmentBackend.MEDIAPIPE
+     *
+     * 使用 BiSeNet ONNX：
+     *   SkinSegmentBackend.BISENET_ONNX
+     *
+     * 不使用模型，回退规则：
+     *   SkinSegmentBackend.NONE
+     */
+    private val segmentBackend: SkinSegmentBackend = SkinSegmentBackend.BISENET_ONNX
 ) {
     private val detector by lazy {
         val options = FaceDetectorOptions.Builder()
@@ -24,18 +65,19 @@ class OfflineSkinAnalyzer(
         FaceDetection.getClient(options)
     }
 
-    /*
-     * MediaPipe Image Segmenter
+    /**
+     * MediaPipe 分割器。
      *
-     * 需要：
-     *   1. app/src/main/assets/selfie_multiclass_256x256.tflite
-     *   2. MediaPipeSkinSegmenter.kt
-     *   3. build.gradle.kts 里添加 tasks-vision 依赖
-     *   4. minSdk >= 24
-     *
-     * 如果分割失败，skinMask = null，SkinImageAnalyzer 会回退规则版。
+     * 只有 segmentBackend == MEDIAPIPE 时才会初始化。
      */
     private var skinSegmenter: MediaPipeSkinSegmenter? = null
+
+    /**
+     * BiSeNet ONNX 人脸解析器。
+     *
+     * 只有 segmentBackend == BISENET_ONNX 时才会初始化。
+     */
+    private var faceParser: BiseNetFaceParserOnnx? = null
 
     suspend fun analyze(bitmap: Bitmap): SkinReport = withContext(Dispatchers.Default) {
         val input = ImageUtils.resizeMax(bitmap, 1400)
@@ -80,20 +122,20 @@ class OfflineSkinAnalyzer(
         }
 
         /*
-         * 重点：
-         * 这一步生成 MediaPipe skinMask。
-         * 然后传给 SkinImageAnalyzer.analyzeFace(..., skinMask)。
+         * 这里是 MediaPipe / BiSeNet / NONE 的真正切换点。
          *
-         * 你必须确认 SkinImageAnalyzer.kt 已经是支持 skinMask 的版本，
-         * 否则 MediaPipe 虽然运行了，也不会改变分析结果。
+         * 注意：
+         * SkinImageAnalyzer.kt 必须是支持 skinMask 的版本：
+         *
+         * fun analyzeFace(
+         *     face: Bitmap,
+         *     faceAreaRatio: Double,
+         *     skinMask: Array<BooleanArray>? = null
+         * ): SkinReport
+         *
+         * 如果 SkinImageAnalyzer 还是旧版，即使这里生成了 skinMask，效果也不会变化。
          */
-        val skinMask: Array<BooleanArray>? = try {
-            val segmenter = getSkinSegmenter()
-            segmenter.segmentFaceSkinMask(crop.bitmap)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
-        }
+        val skinMask: Array<BooleanArray>? = createSkinMask(crop.bitmap)
 
         SkinImageAnalyzer.analyzeFace(
             face = crop.bitmap,
@@ -113,11 +155,48 @@ class OfflineSkinAnalyzer(
             skinSegmenter = null
         } catch (_: Exception) {
         }
+
+        try {
+            faceParser?.close()
+            faceParser = null
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * 根据 segmentBackend 创建 skinMask。
+     *
+     * 如果模型加载失败 / 推理失败，返回 null。
+     * 返回 null 后，SkinImageAnalyzer 会自动回退到规则区域。
+     */
+    private fun createSkinMask(faceBitmap: Bitmap): Array<BooleanArray>? {
+        return try {
+            when (segmentBackend) {
+                SkinSegmentBackend.MEDIAPIPE -> {
+                    val segmenter = getSkinSegmenter()
+                    segmenter.segmentFaceSkinMask(faceBitmap)
+                }
+
+                SkinSegmentBackend.BISENET_ONNX -> {
+                    val parser = getFaceParser()
+                    parser.segmentSkinMask(faceBitmap)
+                }
+
+                SkinSegmentBackend.NONE -> {
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
     }
 
     private fun getSkinSegmenter(): MediaPipeSkinSegmenter {
         val current = skinSegmenter
-        if (current != null) return current
+        if (current != null) {
+            return current
+        }
 
         /*
          * includeBodySkin = false:
@@ -125,7 +204,11 @@ class OfflineSkinAnalyzer(
          *
          * 如果绿色皮肤区域漏得比较多，比如下巴/脸颊缺失，
          * 可以改成 true：
-         *   MediaPipeSkinSegmenter(context, includeBodySkin = true)
+         *
+         * val created = MediaPipeSkinSegmenter(
+         *     context = context,
+         *     includeBodySkin = true
+         * )
          */
         val created = MediaPipeSkinSegmenter(
             context = context,
@@ -133,6 +216,22 @@ class OfflineSkinAnalyzer(
         )
 
         skinSegmenter = created
+        return created
+    }
+
+    private fun getFaceParser(): BiseNetFaceParserOnnx {
+        val current = faceParser
+        if (current != null) {
+            return current
+        }
+
+        val created = BiseNetFaceParserOnnx(
+            context = context,
+            modelAssetName = "bisenet_face_parsing.onnx",
+            inputSize = 512
+        )
+
+        faceParser = created
         return created
     }
 

@@ -32,4 +32,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     implementation("com.google.mediapipe:tasks-vision:0.10.26")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.25.1")
 }

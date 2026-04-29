@@ -27,15 +27,13 @@ class OfflineSkinAnalyzer(
     /*
      * MediaPipe Image Segmenter
      *
-     * 作用：
-     * 1. 对裁剪后的人脸图做人像多类别分割；
-     * 2. 取 face-skin 类别作为有效皮肤区域；
-     * 3. 传给 SkinImageAnalyzer，避免嘴唇、头发、衣服、背景、轮廓阴影参与分析。
+     * 需要：
+     *   1. app/src/main/assets/selfie_multiclass_256x256.tflite
+     *   2. MediaPipeSkinSegmenter.kt
+     *   3. build.gradle.kts 里添加 tasks-vision 依赖
+     *   4. minSdk >= 24
      *
-     * 注意：
-     * 需要你已经新增 MediaPipeSkinSegmenter.kt；
-     * 需要 app/src/main/assets/ 下有：
-     *     selfie_multiclass_256x256.tflite
+     * 如果分割失败，skinMask = null，SkinImageAnalyzer 会回退规则版。
      */
     private var skinSegmenter: MediaPipeSkinSegmenter? = null
 
@@ -82,10 +80,12 @@ class OfflineSkinAnalyzer(
         }
 
         /*
-         * 尝试使用 MediaPipe 分割有效皮肤区域。
+         * 重点：
+         * 这一步生成 MediaPipe skinMask。
+         * 然后传给 SkinImageAnalyzer.analyzeFace(..., skinMask)。
          *
-         * 如果分割失败，不直接让 App 崩溃；
-         * 而是 skinMask = null，让 SkinImageAnalyzer 回退到原来的规则区域。
+         * 你必须确认 SkinImageAnalyzer.kt 已经是支持 skinMask 的版本，
+         * 否则 MediaPipe 虽然运行了，也不会改变分析结果。
          */
         val skinMask: Array<BooleanArray>? = try {
             val segmenter = getSkinSegmenter()
@@ -95,17 +95,6 @@ class OfflineSkinAnalyzer(
             null
         }
 
-        /*
-         * 这里要求 SkinImageAnalyzer.kt 已经改成：
-         *
-         * fun analyzeFace(
-         *     face: Bitmap,
-         *     faceAreaRatio: Double,
-         *     skinMask: Array<BooleanArray>? = null
-         * ): SkinReport
-         *
-         * 如果你还没改 SkinImageAnalyzer.kt，这里会编译报错。
-         */
         SkinImageAnalyzer.analyzeFace(
             face = crop.bitmap,
             faceAreaRatio = crop.faceAreaRatio,
@@ -128,11 +117,21 @@ class OfflineSkinAnalyzer(
 
     private fun getSkinSegmenter(): MediaPipeSkinSegmenter {
         val current = skinSegmenter
-        if (current != null) {
-            return current
-        }
+        if (current != null) return current
 
-        val created = MediaPipeSkinSegmenter(context)
+        /*
+         * includeBodySkin = false:
+         *   只保留 face-skin。
+         *
+         * 如果绿色皮肤区域漏得比较多，比如下巴/脸颊缺失，
+         * 可以改成 true：
+         *   MediaPipeSkinSegmenter(context, includeBodySkin = true)
+         */
+        val created = MediaPipeSkinSegmenter(
+            context = context,
+            includeBodySkin = false
+        )
+
         skinSegmenter = created
         return created
     }

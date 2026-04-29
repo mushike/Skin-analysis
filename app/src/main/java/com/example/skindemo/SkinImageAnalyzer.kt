@@ -289,7 +289,7 @@ object SkinImageAnalyzer {
         val med = ImageUtils.median(ls.toMutableList())
         val mean = ImageUtils.mean(ls)
         val std = ImageUtils.std(ls, mean)
-        val thr = med - max(7.0, std * 0.75)
+        val thr = med - max(12.0, std * 1.15)
 
         var cnt = 0
         var total = 0
@@ -307,7 +307,7 @@ object SkinImageAnalyzer {
         }
 
         val ratio = cnt.toDouble() / max(total, 1)
-        val level = ImageUtils.levelByRatio(ratio, 0.035, 0.085, 0.15)
+        val level = ImageUtils.levelByRatio(ratio, 0.05, 0.14, 0.28)
 
         return SkinMetric(
             level,
@@ -337,7 +337,7 @@ object SkinImageAnalyzer {
 
         val mean = ImageUtils.mean(asv)
         val std = ImageUtils.std(asv, mean)
-        val thr = mean + std * 1.00
+        val thr = mean + std * 1.35
 
         var cnt = 0
         var total = 0
@@ -355,7 +355,7 @@ object SkinImageAnalyzer {
         }
 
         val ratio = cnt.toDouble() / max(total, 1)
-        val level = ImageUtils.levelByRatio(ratio, 0.06, 0.15, 0.20)
+        val level = ImageUtils.levelByRatio(ratio, 0.08, 0.2, 0.34)
 
         return SkinMetric(
             level,
@@ -540,7 +540,7 @@ object SkinImageAnalyzer {
                                 2 * gray[y + 1][x] +
                                 gray[y + 1][x + 1]
 
-                    if (sqrt(gx * gx + gy * gy) > 85.0) {
+                    if (sqrt(gx * gx + gy * gy) > 120.0) {
                         edge++
                     }
                 }
@@ -548,7 +548,7 @@ object SkinImageAnalyzer {
         }
 
         val ratio = edge.toDouble() / max(total, 1)
-        val level = ImageUtils.levelByRatio(ratio, 0.045, 0.08, 0.13)
+        val level = ImageUtils.levelByRatio(ratio, 0.10, 0.18, 0.30)
 
         return SkinMetric(
             level,
@@ -806,7 +806,7 @@ object SkinImageAnalyzer {
                                 2 * gray[y + 1][x] +
                                 gray[y + 1][x + 1]
 
-                    isWrinkle = sqrt(gx * gx + gy * gy) > 85.0
+                    isWrinkle = sqrt(gx * gx + gy * gy) > 120.0
                 }
 
                 if (isSpot) {
